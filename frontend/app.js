@@ -1,4 +1,5 @@
-const API_BASE_URL = "https://mmdgyjhubyrbhhpp47w2omcqnm0ezsay.lambda-url.us-east-1.on.aws/";
+const API_BASE_URL =
+  "https://mmdgyjhubyrbhhpp47w2omcqnm0ezsay.lambda-url.us-east-1.on.aws/";
 
 let todosLosRegistros = [];
 let registrosFiltrados = [];
@@ -32,7 +33,7 @@ function mostrarToast(msg) {
 
 async function cargarDatos() {
   if (API_BASE_URL.includes("PEGA_AQUI")) {
-    mostrarToast("⚠️ Configura API_BASE_URL en app.js con tu URL de Lambda.");
+    mostrarToast(" Configura API_BASE_URL en app.js con tu URL de Lambda.");
     return;
   }
   try {
@@ -46,7 +47,7 @@ async function cargarDatos() {
     poblarFiltroPaises(todosLosRegistros);
     aplicarFiltros();
   } catch (err) {
-    mostrarToast("❌ Error de conexión: " + err.message);
+    mostrarToast(" Error de conexión: " + err.message);
   }
 }
 
@@ -57,10 +58,10 @@ function actualizarKPIs(data) {
 
   if (data.integridad_ok) {
     badge.className = "integrity-badge integrity-ok";
-    title.textContent = "🛡️ INTEGRIDAD VERIFICADA (100%)";
+    title.textContent = " INTEGRIDAD VERIFICADA (100%)";
   } else {
     badge.className = "integrity-badge integrity-alert";
-    title.textContent = "🚨 ALERTA: INTEGRIDAD COMPROMETIDA";
+    title.textContent = " ALERTA: INTEGRIDAD COMPROMETIDA";
   }
   hashEl.textContent = `SHA-256: ${data.hash_actual.slice(0, 24)}...`;
 
@@ -89,14 +90,14 @@ function actualizarPanelForense(data) {
   const auditBox = document.getElementById("auditList");
 
   if (data.integridad_ok) {
-    diffBox.innerHTML = `<div class="log-item ok">✅ Sin anomalías: los 1,000 registros coinciden exactamente con el hash maestro en S3.</div>`;
+    diffBox.innerHTML = `<div class="log-item ok"> Sin anomalías: los 1,000 registros coinciden exactamente con el hash maestro en S3.</div>`;
   } else {
     let html = "";
     (data.modificados || []).forEach((m) => {
-      html += `<div class="log-item danger">✏️ <b>${m.id_solicitud}</b> (${m.nombre}): Regalo <s>${m.regalo_original}</s> → <b>${m.regalo_actual}</b></div>`;
+      html += `<div class="log-item danger">️ <b>${m.id_solicitud}</b> (${m.nombre}): Regalo <s>${m.regalo_original}</s> → <b>${m.regalo_actual}</b></div>`;
     });
     (data.eliminados || []).forEach((e) => {
-      html += `<div class="log-item danger">🗑️ <b>${e.id_solicitud}</b> (${e.nombre} ${e.apellido}): Registro eliminado (${e.regalo})</div>`;
+      html += `<div class="log-item danger"> <b>${e.id_solicitud}</b> (${e.nombre} ${e.apellido}): Registro eliminado (${e.regalo})</div>`;
     });
     diffBox.innerHTML =
       html || `<div class="log-item danger">Hash distinto al maestro.</div>`;
@@ -177,7 +178,7 @@ function renderTabla() {
           <td>${r.nombre} ${r.apellido}</td>
           <td>${r.edad} años</td>
           <td>${r.pais} · ${r.ciudad}</td>
-          <td>${saboteado ? "🪨 " : "🎁 "}${r.regalo}</td>
+          <td>${r.regalo}</td>
           <td>${r.cantidad}</td>
           <td>${r.fecha_solicitud}</td>
           <td><span class="pill ${getPillClass(r.estado_entrega)}">${r.estado_entrega}</span></td>
@@ -206,20 +207,20 @@ function cambiarPagina(delta) {
 async function simularGrinch() {
   const btn = document.getElementById("btnSimular");
   btn.disabled = true;
-  btn.textContent = "😈 Saboteando registros...";
+  btn.textContent = " Saboteando registros...";
   try {
     const res = await fetch(`${API_BASE_URL}/simular-grinch`, {
       method: "POST",
     });
     const data = await res.json();
-    mostrarToast("🚨 " + data.mensaje);
+    mostrarToast(" " + data.mensaje);
     await cargarDatos();
     setTimeout(cargarDatos, 3000);
   } catch (err) {
-    mostrarToast("❌ Error: " + err.message);
+    mostrarToast(" Error: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "😈 Simular Ataque del Grinch";
+    btn.textContent = " Simular Ataque del Grinch";
   }
 }
 
@@ -233,16 +234,16 @@ async function restaurarOperacion() {
     mostrarToast(`✅ ${data.mensaje} (${data.tiempo_ms} ms)`);
     await cargarDatos();
   } catch (err) {
-    mostrarToast("❌ Error: " + err.message);
+    mostrarToast(" Error: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "✨ Restaurar Operación Navideña";
+    btn.textContent = " Restaurar Operación Navideña";
   }
 }
 
 function abrirModalNuevo() {
   document.getElementById("modalTitle").textContent =
-    "➕ Nueva Solicitud Navideña";
+    " Nueva Solicitud Navideña";
   document.getElementById("f_id").disabled = false;
   document.getElementById("f_id").value =
     `NAV-${String(todosLosRegistros.length + 1).padStart(4, "0")}`;
@@ -261,7 +262,7 @@ function abrirModalEditar(id) {
   const reg = todosLosRegistros.find((item) => item.id_solicitud === id);
   if (!reg) return;
   document.getElementById("modalTitle").textContent =
-    `✏️ Editar ${reg.id_solicitud}`;
+    ` Editar ${reg.id_solicitud}`;
   document.getElementById("f_id").value = reg.id_solicitud;
   document.getElementById("f_id").disabled = true;
   document.getElementById("f_fecha").value = reg.fecha_solicitud;
