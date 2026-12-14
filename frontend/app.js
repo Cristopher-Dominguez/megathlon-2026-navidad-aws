@@ -1,5 +1,5 @@
 const API_BASE_URL =
-  "https://mmdgyjhubyrbhhpp47w2omcqnm0ezsay.lambda-url.us-east-1.on.aws/";
+  "https://mmdgyjhubyrbhhpp47w2omcqnm0ezsay.lambda-url.us-east-1.on.aws";
 
 let todosLosRegistros = [];
 let registrosFiltrados = [];
