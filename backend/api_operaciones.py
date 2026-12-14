@@ -3,7 +3,10 @@ import csv
 import io
 import json
 import time
+import uuid
 import hashlib
+import random
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 import boto3
 from botocore.exceptions import ClientError
@@ -11,11 +14,11 @@ from botocore.exceptions import ClientError
 REGION = "us-east-1"
 TABLE_NAME = os.environ.get("TABLE_NAME", "SolicitudesNavidad")
 AUDIT_TABLE = os.environ.get("AUDIT_TABLE", "AuditoriaGrinch")
-BUCKET_NAME = os.environ.get("BUCKET_NAME", "")
+BUCKET_NAME = os.environ.get("BUCKET_NAME", "").strip()
 MASTER_HASH = os.environ.get(
     "MASTER_HASH",
     "7ec35ff80d977ab42aa9d8abf35a23957fad658551f02b17c18eddb1a1581f46",
-)
+).strip()
 CSV_KEY = "dataset_navidad_2026.csv"
 
 dynamodb = boto3.resource("dynamodb", region_name=REGION)
@@ -29,6 +32,11 @@ CORS_HEADERS = {
     "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
 }
+
+
+def hora_ecuador():
+    tz_ec = timezone(timedelta(hours=-5))
+    return datetime.now(tz_ec).strftime("%Y-%m-%d %H:%M:%S UTC-5")
 
 
 def response(status_code, body):
@@ -115,11 +123,20 @@ def handle_get_registros():
         est = it["estado_entrega"]
         estados[est] = estados.get(est, 0) + 1
 
-    audit_items = scan_all(audit_table)
-    audit_sorted = sorted(audit_items, key=lambda x: str(x.get("timestamp", "")), reverse=True)[:15]
+    raw_audit = scan_all(audit_table)
+    escudo_activo = False
+    audit_clean = []
+    for item in raw_audit:
+        if item.get("id_evento") == "CONFIG_ESCUDO":
+            escudo_activo = bool(item.get("activo", False))
+        else:
+            audit_clean.append(item)
+
+    audit_sorted = sorted(audit_clean, key=lambda x: str(x.get("timestamp", "")), reverse=True)[:25]
 
     return response(200, {
         "integridad_ok": integridad_ok,
+        "escudo_activo": escudo_activo,
         "hash_actual": current_hash,
         "hash_maestro": MASTER_HASH,
         "total_actual": len(ordered_items),
@@ -143,9 +160,35 @@ def handle_upsert(body):
 
 
 def handle_simular_grinch():
-    """Modifica 15 registros a 'Carbón' y elimina 10 registros para probar el incidente en vivo."""
-    mod_ids = [f"NAV-{i:04d}" for i in range(1, 16)]
-    del_ids = [f"NAV-{i:04d}" for i in range(16, 26)]
+    """Ejecuta un ataque aleatorio la primera vez; bloquea reincidencias si el Escudo está activo."""
+    alias_grinch = random.choice(["Grinch-Shadow", "Grinch-ZeroDay", "Grinch-Botnet", "Grinch-Cipher"])
+    escudo = audit_table.get_item(Key={"id_evento": "CONFIG_ESCUDO"}).get("Item", {})
+
+    if escudo.get("activo"):
+        ts = hora_ecuador()
+        detalle = f"🛡️ BLOQUEO ACTIVO: Ataque de '{alias_grinch}' repelido automáticamente (0 registros afectados)."
+        audit_table.put_item(Item={
+            "id_evento": str(uuid.uuid4()),
+            "timestamp": ts,
+            "tipo_evento": "BLOQUEADO",
+            "id_solicitud": "SISTEMA",
+            "detalle": detalle,
+        })
+        return response(403, {
+            "bloqueado": True,
+            "escudo_activo": True,
+            "atacante": alias_grinch,
+            "mensaje": f"🛡️ ¡ATAQUE BLOQUEADO! El Escudo Preventivo detuvo a {alias_grinch}. Tus 1,000 registros siguen intactos.",
+        })
+
+    items = scan_all(table)
+    ids = [i["id_solicitud"] for i in items if i.get("id_solicitud")]
+    cant_mod = min(random.randint(10, 20), len(ids))
+    cant_del = min(random.randint(5, 12), max(0, len(ids) - cant_mod))
+
+    elegidos = random.sample(ids, cant_mod + cant_del)
+    mod_ids = elegidos[:cant_mod]
+    del_ids = elegidos[cant_mod:]
 
     for req_id in mod_ids:
         table.update_item(
@@ -158,7 +201,9 @@ def handle_simular_grinch():
         table.delete_item(Key={"id_solicitud": req_id})
 
     return response(200, {
-        "mensaje": "Ataque del Grinch ejecutado: 15 registros alterados y 10 eliminados.",
+        "bloqueado": False,
+        "atacante": alias_grinch,
+        "mensaje": f"😈 {alias_grinch} atacó al azar: {cant_mod} regalos cambiados a Carbón y {cant_del} eliminados.",
         "modificados": mod_ids,
         "eliminados": del_ids,
     })
@@ -192,6 +237,40 @@ def handle_recuperar():
     })
 
 
+def handle_reset_demo():
+    """Restaura los 1,000 registros, limpia la bitácora AuditoriaGrinch y desarma el Escudo para iniciar la demo en cero."""
+    t0 = time.time()
+    baseline = read_baseline_from_s3()
+    baseline_ids = {b["id_solicitud"] for b in baseline}
+
+    current_items = scan_all(table)
+    extra_ids = [i["id_solicitud"] for i in current_items if i["id_solicitud"] not in baseline_ids]
+
+    with table.batch_writer(overwrite_by_pkeys=["id_solicitud"]) as batch:
+        for extra_id in extra_ids:
+            batch.delete_item(Key={"id_solicitud": extra_id})
+        for orig in baseline:
+            batch.put_item(Item=orig)
+
+    # Pausa breve para que DynamoDB Streams termine de procesar cualquier limpieza previa antes de vaciar AuditoriaGrinch
+    time.sleep(2.0)
+
+    audit_items = scan_all(audit_table)
+    with audit_table.batch_writer() as batch:
+        for it in audit_items:
+            batch.delete_item(Key={"id_evento": it["id_evento"]})
+
+    restored_items = scan_all(table)
+    new_hash, _ = compute_sha256(restored_items)
+    elapsed_ms = round((time.time() - t0) * 1000, 1)
+
+    return response(200, {
+        "mensaje": f"🧹 Escenario reiniciado: 1,000 registros íntegros, bitácora limpia y escudo desarmado ({elapsed_ms} ms).",
+        "registros_restaurados": len(restored_items),
+        "integridad_ok": new_hash == MASTER_HASH,
+    })
+
+
 def lambda_handler(event, context):
     method = event.get("requestContext", {}).get("http", {}).get("method") or event.get("httpMethod", "GET")
     path = event.get("rawPath") or event.get("path", "/")
@@ -208,6 +287,8 @@ def lambda_handler(event, context):
             return handle_simular_grinch()
         if path.endswith("/recuperar") and method == "POST":
             return handle_recuperar()
+        if path.endswith("/reset-demo") and method == "POST":
+            return handle_reset_demo()
         if method in ("POST", "PUT"):
             return handle_upsert(body)
         return handle_get_registros()
