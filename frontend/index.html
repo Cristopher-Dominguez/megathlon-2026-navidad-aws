@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Operación Navidad Cloud | Taller del Polo Norte - AWS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="snow-container" id="snowContainer"></div>
+
+  <div class="container">
+    <div class="festive-bar"></div>
+
+    <header>
+      <div class="brand">
+        <h1>🎄 Taller del Polo Norte — Operación Navidad AWS</h1>
+        <p>Gestión logística en Amazon DynamoDB + Bóveda S3 Versionada + Guardián Streams/SNS</p>
+      </div>
+      <div id="integrityBadge" class="integrity-badge integrity-ok">
+        <span id="integrityTitle">🛡️ INTEGRIDAD VERIFICADA (100%)</span>
+        <span id="integrityHash" class="hash-code">SHA-256: cargando...</span>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Solicitudes en Nube</div>
+        <div class="kpi-value" id="kpiTotal">-</div>
+        <div class="kpi-sub">Esperadas: 1,000 registros</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Listos / Enviados / Entregados</div>
+        <div class="kpi-value" id="kpiListos">-</div>
+        <div class="kpi-sub">Operación logística activa</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">En Preparación / Pendientes</div>
+        <div class="kpi-value" id="kpiPendientes">-</div>
+        <div class="kpi-sub">En línea de producción de elfos</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Registros Comprometidos</div>
+        <div class="kpi-value" id="kpiSaboteados">0</div>
+        <div class="kpi-sub" id="kpiSaboteadosDetalle">0 alterados · 0 eliminados</div>
+      </div>
+    </section>
+
+    <section class="defense-panel">
+      <div class="defense-header">
+        <div class="defense-title">
+          <h2>🎅 Centro de Defensa contra el Grinch & Recuperación Ante Desastres</h2>
+          <p>Simula modificación indebida + eliminación masiva y restablece el estado íntegro desde S3 Versionado.</p>
+        </div>
+        <div class="btn-group">
+          <button id="btnSimular" class="btn-grinch" onclick="simularGrinch()">
+            😈 Simular Ataque del Grinch
+          </button>
+          <button id="btnRestaurar" class="btn-restore" onclick="restaurarOperacion()">
+            ✨ Restaurar Operación Navideña
+          </button>
+          <button class="btn-secondary" onclick="cargarDatos()">
+            🔄 Actualizar Estado
+          </button>
+        </div>
+      </div>
+
+      <div class="forensic-grid">
+        <div class="forensic-box">
+          <h3>🔍 Diagnóstico de Integridad (Diff vs. Bóveda S3)</h3>
+          <div id="diffList">
+            <div class="log-item ok">Sin anomalías: los 1,000 registros coinciden con la firma SHA-256 maestra.</div>
+          </div>
+        </div>
+        <div class="forensic-box">
+          <h3>🚨 Un Paso por Delante: Auditoría DynamoDB Streams + SNS</h3>
+          <div id="auditList">
+            <div class="log-item">Esperando eventos en tiempo real desde GuardianGrinch...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="toolbar">
+        <div class="filters">
+          <input type="text" id="searchInput" placeholder="Buscar por ID (NAV-0001), niño, ciudad o regalo..." oninput="aplicarFiltros()" style="min-width: 280px;" />
+          <select id="paisFilter" onchange="aplicarFiltros()">
+            <option value="">Todos los países</option>
+          </select>
+          <select id="estadoFilter" onchange="aplicarFiltros()">
+            <option value="">Todos los estados</option>
+            <option value="Pendiente">Pendiente</option>
+            <option value="En preparacion">En preparacion</option>
+            <option value="Listo para envio">Listo para envio</option>
+            <option value="Enviado">Enviado</option>
+            <option value="Entregado">Entregado</option>
+            <option value="Saboteado">Saboteado</option>
+          </select>
+        </div>
+        <button class="btn-gold" onclick="abrirModalNuevo()">➕ Nueva Solicitud</button>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Destinatario</th>
+              <th>Edad</th>
+              <th>País / Ciudad</th>
+              <th>Regalo</th>
+              <th>Cant.</th>
+              <th>Fecha</th>
+              <th>Estado Entrega</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tablaBody">
+            <tr><td colspan="9" style="text-align:center; padding:24px;">Conectando con AWS Lambda...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination">
+        <span id="pageInfo">Mostrando 0 de 0 registros</span>
+        <div class="btn-group">
+          <button class="btn-secondary" onclick="cambiarPagina(-1)">⬅ Anterior</button>
+          <button class="btn-secondary" onclick="cambiarPagina(1)">Siguiente ➡</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal Crear / Editar -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <h3 id="modalTitle">🎁 Editar Solicitud Navideña</h3>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>ID Solicitud</label>
+          <input type="text" id="f_id" placeholder="NAV-1001" />
+        </div>
+        <div class="form-group">
+          <label>Fecha Solicitud</label>
+          <input type="date" id="f_fecha" value="2026-12-14" />
+        </div>
+        <div class="form-group">
+          <label>Nombre</label>
+          <input type="text" id="f_nombre" />
+        </div>
+        <div class="form-group">
+          <label>Apellido</label>
+          <input type="text" id="f_apellido" />
+        </div>
+        <div class="form-group">
+          <label>Edad</label>
+          <input type="number" id="f_edad" min="1" max="17" value="8" />
+        </div>
+        <div class="form-group">
+          <label>Cantidad</label>
+          <input type="number" id="f_cantidad" min="1" max="10" value="1" />
+        </div>
+        <div class="form-group">
+          <label>País</label>
+          <input type="text" id="f_pais" value="Ecuador" />
+        </div>
+        <div class="form-group">
+          <label>Ciudad</label>
+          <input type="text" id="f_ciudad" value="Guayaquil" />
+        </div>
+        <div class="form-group">
+          <label>Regalo</label>
+          <input type="text" id="f_regalo" />
+        </div>
+        <div class="form-group">
+          <label>Estado de Entrega</label>
+          <select id="f_estado">
+            <option value="Pendiente">Pendiente</option>
+            <option value="En preparacion">En preparacion</option>
+            <option value="Listo para envio">Listo para envio</option>
+            <option value="Enviado">Enviado</option>
+            <option value="Entregado">Entregado</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="cerrarModal()">Cancelar</button>
+        <button class="btn-restore" onclick="guardarRegistro()">💾 Guardar en DynamoDB</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

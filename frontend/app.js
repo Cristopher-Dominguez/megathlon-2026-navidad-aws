@@ -1,0 +1,313 @@
+const API_BASE_URL = "https://mmdgyjhubyrbhhpp47w2omcqnm0ezsay.lambda-url.us-east-1.on.aws/";
+
+let todosLosRegistros = [];
+let registrosFiltrados = [];
+let paginaActual = 1;
+const POR_PAGINA = 15;
+
+// Efecto de nieve en el fondo
+(function crearNieve() {
+  const cont = document.getElementById("snowContainer");
+  const simbolos = ["❄", "❅", "❆"];
+  for (let i = 0; i < 26; i++) {
+    const span = document.createElement("span");
+    span.className = "snowflake";
+    span.textContent = simbolos[i % simbolos.length];
+    span.style.left = Math.random() * 100 + "vw";
+    span.style.fontSize = 10 + Math.random() * 12 + "px";
+    span.style.animationDuration = 7 + Math.random() * 10 + "s";
+    span.style.animationDelay = -Math.random() * 10 + "s";
+    cont.appendChild(span);
+  }
+})();
+
+function mostrarToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  setTimeout(() => {
+    t.style.display = "none";
+  }, 4500);
+}
+
+async function cargarDatos() {
+  if (API_BASE_URL.includes("PEGA_AQUI")) {
+    mostrarToast("⚠️ Configura API_BASE_URL en app.js con tu URL de Lambda.");
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE_URL}/registros`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Error consultando Lambda");
+
+    todosLosRegistros = data.registros || [];
+    actualizarKPIs(data);
+    actualizarPanelForense(data);
+    poblarFiltroPaises(todosLosRegistros);
+    aplicarFiltros();
+  } catch (err) {
+    mostrarToast("❌ Error de conexión: " + err.message);
+  }
+}
+
+function actualizarKPIs(data) {
+  const badge = document.getElementById("integrityBadge");
+  const title = document.getElementById("integrityTitle");
+  const hashEl = document.getElementById("integrityHash");
+
+  if (data.integridad_ok) {
+    badge.className = "integrity-badge integrity-ok";
+    title.textContent = "🛡️ INTEGRIDAD VERIFICADA (100%)";
+  } else {
+    badge.className = "integrity-badge integrity-alert";
+    title.textContent = "🚨 ALERTA: INTEGRIDAD COMPROMETIDA";
+  }
+  hashEl.textContent = `SHA-256: ${data.hash_actual.slice(0, 24)}...`;
+
+  document.getElementById("kpiTotal").textContent =
+    data.total_actual.toLocaleString();
+  const est = data.estadisticas_estado || {};
+  const listos =
+    (est["Listo para envio"] || 0) +
+    (est["Enviado"] || 0) +
+    (est["Entregado"] || 0);
+  const pendientes = (est["En preparacion"] || 0) + (est["Pendiente"] || 0);
+
+  document.getElementById("kpiListos").textContent = listos.toLocaleString();
+  document.getElementById("kpiPendientes").textContent =
+    pendientes.toLocaleString();
+
+  const totalComp =
+    (data.modificados_count || 0) + (data.eliminados_count || 0);
+  document.getElementById("kpiSaboteados").textContent = totalComp;
+  document.getElementById("kpiSaboteadosDetalle").textContent =
+    `${data.modificados_count || 0} alterados · ${data.eliminados_count || 0} eliminados`;
+}
+
+function actualizarPanelForense(data) {
+  const diffBox = document.getElementById("diffList");
+  const auditBox = document.getElementById("auditList");
+
+  if (data.integridad_ok) {
+    diffBox.innerHTML = `<div class="log-item ok">✅ Sin anomalías: los 1,000 registros coinciden exactamente con el hash maestro en S3.</div>`;
+  } else {
+    let html = "";
+    (data.modificados || []).forEach((m) => {
+      html += `<div class="log-item danger">✏️ <b>${m.id_solicitud}</b> (${m.nombre}): Regalo <s>${m.regalo_original}</s> → <b>${m.regalo_actual}</b></div>`;
+    });
+    (data.eliminados || []).forEach((e) => {
+      html += `<div class="log-item danger">🗑️ <b>${e.id_solicitud}</b> (${e.nombre} ${e.apellido}): Registro eliminado (${e.regalo})</div>`;
+    });
+    diffBox.innerHTML =
+      html || `<div class="log-item danger">Hash distinto al maestro.</div>`;
+  }
+
+  const logs = data.auditoria || [];
+  if (logs.length === 0) {
+    auditBox.innerHTML = `<div class="log-item">Sin alertas registradas aún en AuditoriaGrinch.</div>`;
+  } else {
+    auditBox.innerHTML = logs
+      .map(
+        (l) =>
+          `<div class="log-item danger"><b>[${l.timestamp}]</b> ${l.detalle}</div>`,
+      )
+      .join("");
+  }
+}
+
+function poblarFiltroPaises(registros) {
+  const sel = document.getElementById("paisFilter");
+  const actual = sel.value;
+  const paises = [...new Set(registros.map((r) => r.pais))].sort();
+  sel.innerHTML =
+    `<option value="">Todos los países (${paises.length})</option>` +
+    paises.map((p) => `<option value="${p}">${p}</option>`).join("");
+  sel.value = actual;
+}
+
+function aplicarFiltros() {
+  const q = document.getElementById("searchInput").value.toLowerCase().trim();
+  const pais = document.getElementById("paisFilter").value;
+  const estado = document.getElementById("estadoFilter").value;
+
+  registrosFiltrados = todosLosRegistros.filter((r) => {
+    const matchTexto =
+      !q ||
+      r.id_solicitud.toLowerCase().includes(q) ||
+      `${r.nombre} ${r.apellido}`.toLowerCase().includes(q) ||
+      r.ciudad.toLowerCase().includes(q) ||
+      r.regalo.toLowerCase().includes(q);
+    const matchPais = !pais || r.pais === pais;
+    const matchEstado = !estado || r.estado_entrega === estado;
+    return matchTexto && matchPais && matchEstado;
+  });
+
+  paginaActual = 1;
+  renderTabla();
+}
+
+function getPillClass(estado) {
+  if (estado === "Entregado") return "pill-entregado";
+  if (estado === "Enviado") return "pill-enviado";
+  if (estado === "Listo para envio") return "pill-listo";
+  if (estado === "En preparacion") return "pill-prep";
+  if (estado === "Saboteado") return "pill-saboteado";
+  return "pill-pendiente";
+}
+
+function renderTabla() {
+  const tbody = document.getElementById("tablaBody");
+  const total = registrosFiltrados.length;
+  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+  const inicio = (paginaActual - 1) * POR_PAGINA;
+  const slice = registrosFiltrados.slice(inicio, inicio + POR_PAGINA);
+
+  if (slice.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px;">No hay solicitudes que coincidan con el filtro.</td></tr>`;
+  } else {
+    tbody.innerHTML = slice
+      .map((r) => {
+        const saboteado =
+          r.estado_entrega === "Saboteado" || r.regalo === "Carbón";
+        return `
+        <tr class="${saboteado ? "row-sabotaged" : ""}">
+          <td><b>${r.id_solicitud}</b></td>
+          <td>${r.nombre} ${r.apellido}</td>
+          <td>${r.edad} años</td>
+          <td>${r.pais} · ${r.ciudad}</td>
+          <td>${saboteado ? "🪨 " : "🎁 "}${r.regalo}</td>
+          <td>${r.cantidad}</td>
+          <td>${r.fecha_solicitud}</td>
+          <td><span class="pill ${getPillClass(r.estado_entrega)}">${r.estado_entrega}</span></td>
+          <td>
+            <button class="btn-secondary" style="padding:5px 10px; font-size:0.8rem;" onclick="abrirModalEditar('${r.id_solicitud}')">✏️ Editar</button>
+          </td>
+        </tr>
+      `;
+      })
+      .join("");
+  }
+
+  document.getElementById("pageInfo").textContent =
+    `Mostrando ${slice.length} de ${total} registros (Página ${paginaActual} de ${totalPaginas})`;
+}
+
+function cambiarPagina(delta) {
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(registrosFiltrados.length / POR_PAGINA),
+  );
+  paginaActual = Math.min(totalPaginas, Math.max(1, paginaActual + delta));
+  renderTabla();
+}
+
+async function simularGrinch() {
+  const btn = document.getElementById("btnSimular");
+  btn.disabled = true;
+  btn.textContent = "😈 Saboteando registros...";
+  try {
+    const res = await fetch(`${API_BASE_URL}/simular-grinch`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    mostrarToast("🚨 " + data.mensaje);
+    await cargarDatos();
+    setTimeout(cargarDatos, 3000);
+  } catch (err) {
+    mostrarToast("❌ Error: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "😈 Simular Ataque del Grinch";
+  }
+}
+
+async function restaurarOperacion() {
+  const btn = document.getElementById("btnRestaurar");
+  btn.disabled = true;
+  btn.textContent = "✨ Restaurando desde S3...";
+  try {
+    const res = await fetch(`${API_BASE_URL}/recuperar`, { method: "POST" });
+    const data = await res.json();
+    mostrarToast(`✅ ${data.mensaje} (${data.tiempo_ms} ms)`);
+    await cargarDatos();
+  } catch (err) {
+    mostrarToast("❌ Error: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✨ Restaurar Operación Navideña";
+  }
+}
+
+function abrirModalNuevo() {
+  document.getElementById("modalTitle").textContent =
+    "➕ Nueva Solicitud Navideña";
+  document.getElementById("f_id").disabled = false;
+  document.getElementById("f_id").value =
+    `NAV-${String(todosLosRegistros.length + 1).padStart(4, "0")}`;
+  document.getElementById("f_nombre").value = "";
+  document.getElementById("f_apellido").value = "";
+  document.getElementById("f_edad").value = 7;
+  document.getElementById("f_cantidad").value = 1;
+  document.getElementById("f_pais").value = "Ecuador";
+  document.getElementById("f_ciudad").value = "Guayaquil";
+  document.getElementById("f_regalo").value = "Bicicleta";
+  document.getElementById("f_estado").value = "Pendiente";
+  document.getElementById("modalBackdrop").style.display = "flex";
+}
+
+function abrirModalEditar(id) {
+  const reg = todosLosRegistros.find((item) => item.id_solicitud === id);
+  if (!reg) return;
+  document.getElementById("modalTitle").textContent =
+    `✏️ Editar ${reg.id_solicitud}`;
+  document.getElementById("f_id").value = reg.id_solicitud;
+  document.getElementById("f_id").disabled = true;
+  document.getElementById("f_fecha").value = reg.fecha_solicitud;
+  document.getElementById("f_nombre").value = reg.nombre;
+  document.getElementById("f_apellido").value = reg.apellido;
+  document.getElementById("f_edad").value = reg.edad;
+  document.getElementById("f_cantidad").value = reg.cantidad;
+  document.getElementById("f_pais").value = reg.pais;
+  document.getElementById("f_ciudad").value = reg.ciudad;
+  document.getElementById("f_regalo").value = reg.regalo;
+  document.getElementById("f_estado").value =
+    reg.estado_entrega === "Saboteado" ? "Pendiente" : reg.estado_entrega;
+  document.getElementById("modalBackdrop").style.display = "flex";
+}
+
+function cerrarModal() {
+  document.getElementById("modalBackdrop").style.display = "none";
+}
+
+async function guardarRegistro() {
+  const payload = {
+    id_solicitud: document.getElementById("f_id").value.trim(),
+    fecha_solicitud: document.getElementById("f_fecha").value,
+    nombre: document.getElementById("f_nombre").value.trim(),
+    apellido: document.getElementById("f_apellido").value.trim(),
+    edad: Number(document.getElementById("f_edad").value),
+    cantidad: Number(document.getElementById("f_cantidad").value),
+    pais: document.getElementById("f_pais").value.trim(),
+    ciudad: document.getElementById("f_ciudad").value.trim(),
+    regalo: document.getElementById("f_regalo").value.trim(),
+    estado_entrega: document.getElementById("f_estado").value,
+  };
+  try {
+    const res = await fetch(`${API_BASE_URL}/registros`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Error guardando");
+    cerrarModal();
+    mostrarToast("🎁 " + data.mensaje);
+    await cargarDatos();
+  } catch (err) {
+    mostrarToast("❌ " + err.message);
+  }
+}
+
+cargarDatos();
