@@ -40,4 +40,4 @@ sha256_original = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
 print(f"Registros cargados exitosamente: {len(items_sorted)}")
 print(f"Hash SHA-256 maestro de integridad: {sha256_original}")
 EOF
-#python3 cargar_csv.py
+python3 cargar_csv.py
