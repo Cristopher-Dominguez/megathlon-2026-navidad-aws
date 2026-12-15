@@ -56,7 +56,6 @@ def lambda_handler(event, context):
                 })
 
     if alertas:
-        # Activa el Escudo Anti-Reincidencia en DynamoDB
         audit_table.put_item(Item={
             "id_evento": "CONFIG_ESCUDO",
             "activo": True,

@@ -166,7 +166,7 @@ def handle_simular_grinch():
 
     if escudo.get("activo"):
         ts = hora_ecuador()
-        detalle = f"🛡️ BLOQUEO ACTIVO: Ataque de '{alias_grinch}' repelido automáticamente (0 registros afectados)."
+        detalle = f" BLOQUEO ACTIVO: Ataque de '{alias_grinch}' repelido automáticamente (0 registros afectados)."
         audit_table.put_item(Item={
             "id_evento": str(uuid.uuid4()),
             "timestamp": ts,
@@ -178,7 +178,7 @@ def handle_simular_grinch():
             "bloqueado": True,
             "escudo_activo": True,
             "atacante": alias_grinch,
-            "mensaje": f"🛡️ ¡ATAQUE BLOQUEADO! El Escudo Preventivo detuvo a {alias_grinch}. Tus 1,000 registros siguen intactos.",
+            "mensaje": f" ¡ATAQUE BLOQUEADO! El Escudo Preventivo detuvo a {alias_grinch}. Tus 1,000 registros siguen intactos.",
         })
 
     items = scan_all(table)
@@ -203,7 +203,7 @@ def handle_simular_grinch():
     return response(200, {
         "bloqueado": False,
         "atacante": alias_grinch,
-        "mensaje": f"😈 {alias_grinch} atacó al azar: {cant_mod} regalos cambiados a Carbón y {cant_del} eliminados.",
+        "mensaje": f" {alias_grinch} atacó al azar: {cant_mod} regalos cambiados a Carbón y {cant_del} eliminados.",
         "modificados": mod_ids,
         "eliminados": del_ids,
     })
@@ -252,7 +252,6 @@ def handle_reset_demo():
         for orig in baseline:
             batch.put_item(Item=orig)
 
-    # Pausa breve para que DynamoDB Streams termine de procesar cualquier limpieza previa antes de vaciar AuditoriaGrinch
     time.sleep(2.0)
 
     audit_items = scan_all(audit_table)

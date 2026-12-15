@@ -6,10 +6,9 @@ let registrosFiltrados = [];
 let paginaActual = 1;
 const POR_PAGINA = 15;
 
-// Efecto de nieve en el fondo
 (function crearNieve() {
   const cont = document.getElementById("snowContainer");
-  const simbolos = ["❄", "❅", "❆"];
+  const simbolos = ["", "❅", "❆"];
   for (let i = 0; i < 26; i++) {
     const span = document.createElement("span");
     span.className = "snowflake";
@@ -33,7 +32,7 @@ function mostrarToast(msg) {
 
 async function cargarDatos() {
   if (API_BASE_URL.includes("PEGA_AQUI")) {
-    mostrarToast("⚠️ Configura API_BASE_URL en app.js con tu URL de Lambda.");
+    mostrarToast("Configura API_BASE_URL en app.js con tu URL de Lambda.");
     return;
   }
   try {
@@ -47,7 +46,7 @@ async function cargarDatos() {
     poblarFiltroPaises(todosLosRegistros);
     aplicarFiltros();
   } catch (err) {
-    mostrarToast("❌ Error de conexión: " + err.message);
+    mostrarToast(" Error de conexión: " + err.message);
   }
 }
 
@@ -59,11 +58,11 @@ function actualizarKPIs(data) {
   if (data.integridad_ok) {
     badge.className = "integrity-badge integrity-ok";
     title.textContent = data.escudo_activo
-      ? "🛡️ INTEGRIDAD VERIFICADA (100%) · ESCUDO ACTIVO"
-      : "🛡️ INTEGRIDAD VERIFICADA (100%)";
+      ? " INTEGRIDAD VERIFICADA (100%) · ESCUDO ACTIVO"
+      : " INTEGRIDAD VERIFICADA (100%)";
   } else {
     badge.className = "integrity-badge integrity-alert";
-    title.textContent = "🚨 ALERTA: INTEGRIDAD COMPROMETIDA";
+    title.textContent = " ALERTA: INTEGRIDAD COMPROMETIDA";
   }
   hashEl.textContent = `SHA-256: ${data.hash_actual.slice(0, 24)}...`;
 
@@ -92,14 +91,14 @@ function actualizarPanelForense(data) {
   const auditBox = document.getElementById("auditList");
 
   if (data.integridad_ok) {
-    diffBox.innerHTML = `<div class="log-item ok">✅ Sin anomalías: los 1,000 registros coinciden exactamente con el hash maestro en S3.</div>`;
+    diffBox.innerHTML = `<div class="log-item ok"> Sin anomalías: los 1,000 registros coinciden exactamente con el hash maestro en S3.</div>`;
   } else {
     let html = "";
     (data.modificados || []).forEach((m) => {
-      html += `<div class="log-item danger">⚠️ <b>${m.id_solicitud}</b> (${m.nombre}): Regalo <s>${m.regalo_original}</s> → <b>${m.regalo_actual}</b></div>`;
+      html += `<div class="log-item danger"> <b>${m.id_solicitud}</b> (${m.nombre}): Regalo <s>${m.regalo_original}</s> → <b>${m.regalo_actual}</b></div>`;
     });
     (data.eliminados || []).forEach((e) => {
-      html += `<div class="log-item danger">🗑️ <b>${e.id_solicitud}</b> (${e.nombre} ${e.apellido}): Registro eliminado (${e.regalo})</div>`;
+      html += `<div class="log-item danger"> <b>${e.id_solicitud}</b> (${e.nombre} ${e.apellido}): Registro eliminado (${e.regalo})</div>`;
     });
     diffBox.innerHTML =
       html || `<div class="log-item danger">Hash distinto al maestro.</div>`;
@@ -195,7 +194,7 @@ function renderTabla() {
           <td>${r.fecha_solicitud}</td>
           <td><span class="pill ${getPillClass(r.estado_entrega)}">${r.estado_entrega}</span></td>
           <td>
-            <button class="btn-secondary" style="padding:5px 10px; font-size:0.8rem;" onclick="abrirModalEditar('${r.id_solicitud}')">✏️ Editar</button>
+            <button class="btn-secondary" style="padding:5px 10px; font-size:0.8rem;" onclick="abrirModalEditar('${r.id_solicitud}')"> Editar</button>
           </td>
         </tr>
       `;
@@ -219,7 +218,7 @@ function cambiarPagina(delta) {
 async function simularGrinch() {
   const btn = document.getElementById("btnSimular");
   btn.disabled = true;
-  btn.textContent = "😈 Ejecutando ataque...";
+  btn.textContent = " Ejecutando ataque...";
   try {
     const res = await fetch(`${API_BASE_URL}/simular-grinch`, {
       method: "POST",
@@ -232,28 +231,28 @@ async function simularGrinch() {
     await cargarDatos();
     setTimeout(cargarDatos, 2500);
   } catch (err) {
-    mostrarToast("❌ Error: " + err.message);
+    mostrarToast(" Error: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "😈 Simular Ataque del Grinch";
+    btn.textContent = " Simular Ataque del Grinch";
   }
 }
 
 async function restaurarOperacion() {
   const btn = document.getElementById("btnRestaurar");
   btn.disabled = true;
-  btn.textContent = "✨ Restaurando desde S3...";
+  btn.textContent = " Restaurando desde S3...";
   try {
     const res = await fetch(`${API_BASE_URL}/recuperar`, { method: "POST" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Error restaurando datos");
-    mostrarToast(`✅ ${data.mensaje} (${data.tiempo_ms} ms)`);
+    mostrarToast(` ${data.mensaje} (${data.tiempo_ms} ms)`);
     await cargarDatos();
   } catch (err) {
-    mostrarToast("❌ Error: " + err.message);
+    mostrarToast(" Error: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "✨ Restaurar Operación Navideña";
+    btn.textContent = " Restaurar Operación Navideña";
   }
 }
 
@@ -261,7 +260,7 @@ async function reiniciarDemo() {
   const btn = document.getElementById("btnResetDemo");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "🧹 Reiniciando...";
+    btn.textContent = " Reiniciando...";
   }
   try {
     const res = await fetch(`${API_BASE_URL}/reset-demo`, { method: "POST" });
@@ -270,18 +269,18 @@ async function reiniciarDemo() {
     mostrarToast(data.mensaje);
     await cargarDatos();
   } catch (err) {
-    mostrarToast("❌ Error: " + err.message);
+    mostrarToast(" Error: " + err.message);
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🧹 Reiniciar Escenario (Demo)";
+      btn.textContent = " Reiniciar Escenario (Demo)";
     }
   }
 }
 
 function abrirModalNuevo() {
   document.getElementById("modalTitle").textContent =
-    "🎄 Nueva Solicitud Navideña";
+    " Nueva Solicitud Navideña";
   document.getElementById("f_id").disabled = false;
   document.getElementById("f_id").value =
     `NAV-${String(todosLosRegistros.length + 1).padStart(4, "0")}`;
@@ -300,7 +299,7 @@ function abrirModalEditar(id) {
   const reg = todosLosRegistros.find((item) => item.id_solicitud === id);
   if (!reg) return;
   document.getElementById("modalTitle").textContent =
-    `✏️ Editar ${reg.id_solicitud}`;
+    ` Editar ${reg.id_solicitud}`;
   document.getElementById("f_id").value = reg.id_solicitud;
   document.getElementById("f_id").disabled = true;
   document.getElementById("f_fecha").value = reg.fecha_solicitud;
@@ -342,10 +341,10 @@ async function guardarRegistro() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Error guardando");
     cerrarModal();
-    mostrarToast("🎁 " + data.mensaje);
+    mostrarToast(" " + data.mensaje);
     await cargarDatos();
   } catch (err) {
-    mostrarToast("❌ " + err.message);
+    mostrarToast(" " + err.message);
   }
 }
 
