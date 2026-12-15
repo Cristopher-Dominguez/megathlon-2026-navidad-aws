@@ -61,7 +61,7 @@ megathlon-2026-navidad-aws/
 
 ---
 
-## 👥 Integrantes del Equipo Verde - IA LoversS
+## 👥 Integrantes del Equipo Verde - IA Lovers
 
 - Cristopher Domínguez
 - Pedro Bravo
