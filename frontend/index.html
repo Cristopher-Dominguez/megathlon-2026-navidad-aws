@@ -21,7 +21,7 @@
           </p>
         </div>
         <div id="integrityBadge" class="integrity-badge integrity-ok">
-          <span id="integrityTitle"> INTEGRIDAD VERIFICADA (100%)</span>
+          <span id="integrityTitle">INTEGRIDAD VERIFICADA (100%)</span>
           <span id="integrityHash" class="hash-code">SHA-256: cargando...</span>
         </div>
       </header>
@@ -30,7 +30,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Solicitudes en Nube</div>
           <div class="kpi-value" id="kpiTotal">-</div>
-          <div class="kpi-sub">Esperadas: 1,000 registros</div>
+          <div class="kpi-sub" id="kpiTotalSub">Esperadas: 1,000 registros</div>
         </div>
         <div class="kpi-card green">
           <div class="kpi-label">Listos / Enviados / Entregados</div>
@@ -147,7 +147,7 @@
                 <th>Destinatario</th>
                 <th>Edad</th>
                 <th>País / Ciudad</th>
-                <th>🎁 Regalo</th>
+                <th>Regalo</th>
                 <th>Cant.</th>
                 <th>Fecha</th>
                 <th>Estado Entrega</th>
@@ -168,10 +168,10 @@
           <span id="pageInfo">Mostrando 0 de 0 registros</span>
           <div class="btn-group">
             <button class="btn-secondary" onclick="cambiarPagina(-1)">
-              ⬅ Anterior
+              Anterior
             </button>
             <button class="btn-secondary" onclick="cambiarPagina(1)">
-              Siguiente ➡
+              Siguiente
             </button>
           </div>
         </div>
@@ -230,12 +230,28 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" onclick="cerrarModal()">
-            Cancelar
+          <button
+            type="button"
+            id="btnEliminarModal"
+            class="btn-danger"
+            onclick="eliminarRegistroActual()"
+            style="display: none"
+          >
+            Eliminar Solicitud
           </button>
-          <button class="btn-restore" onclick="guardarRegistro()">
-            Guardar en DynamoDB
-          </button>
+          <div class="modal-actions-right">
+            <button type="button" class="btn-secondary" onclick="cerrarModal()">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              id="btnGuardarModal"
+              class="btn-restore"
+              onclick="guardarRegistro()"
+            >
+              Guardar en DynamoDB
+            </button>
+          </div>
         </div>
       </div>
     </div>

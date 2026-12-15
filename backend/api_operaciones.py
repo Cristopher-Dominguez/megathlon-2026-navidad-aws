@@ -4,10 +4,10 @@ import io
 import json
 import time
 import uuid
+import base64
 import hashlib
 import random
 from datetime import datetime, timezone, timedelta
-from decimal import Decimal
 import boto3
 from botocore.exceptions import ClientError
 
@@ -20,6 +20,8 @@ MASTER_HASH = os.environ.get(
     "7ec35ff80d977ab42aa9d8abf35a23957fad658551f02b17c18eddb1a1581f46",
 ).strip()
 CSV_KEY = "dataset_navidad_2026.csv"
+NUEVAS_KEY = "nuevas_solicitudes.json"
+NUEVAS_CONFIG_ID = "CONFIG_NUEVAS_SOLICITUDES"
 
 dynamodb = boto3.resource("dynamodb", region_name=REGION)
 s3 = boto3.client("s3", region_name=REGION)
@@ -79,11 +81,15 @@ def scan_all(tbl):
 
 
 def read_baseline_from_s3():
-    """Lee el CSV original desde S3; si existe un Delete Marker, recupera la versión válida."""
+    """Lee el CSV original desde S3; si existe un Delete Marker, recupera la version valida."""
+    if not BUCKET_NAME:
+        return []
     try:
         obj = s3.get_object(Bucket=BUCKET_NAME, Key=CSV_KEY)
     except ClientError:
         versions = s3.list_object_versions(Bucket=BUCKET_NAME, Prefix=CSV_KEY).get("Versions", [])
+        if not versions:
+            return []
         latest_valid = next((v for v in versions if v.get("IsLatest")), versions[0])
         obj = s3.get_object(Bucket=BUCKET_NAME, Key=CSV_KEY, VersionId=latest_valid["VersionId"])
 
@@ -92,20 +98,92 @@ def read_baseline_from_s3():
     return [normalize_item(row) for row in reader]
 
 
+def get_nuevas_solicitudes():
+    """Obtiene el diccionario de solicitudes agregadas mediante Nueva Solicitud."""
+    nuevas_map = {}
+    try:
+        resp = audit_table.get_item(Key={"id_evento": NUEVAS_CONFIG_ID})
+        raw_registros = resp.get("Item", {}).get("registros", {})
+        if isinstance(raw_registros, dict):
+            for req_id, data in raw_registros.items():
+                norm = normalize_item(data)
+                if norm["id_solicitud"]:
+                    nuevas_map[req_id] = norm
+            return nuevas_map
+    except ClientError:
+        pass
+
+    if BUCKET_NAME:
+        try:
+            obj = s3.get_object(Bucket=BUCKET_NAME, Key=NUEVAS_KEY)
+            lista = json.loads(obj["Body"].read().decode("utf-8"))
+            for data in lista:
+                norm = normalize_item(data)
+                if norm["id_solicitud"]:
+                    nuevas_map[norm["id_solicitud"]] = norm
+        except ClientError:
+            pass
+
+    return nuevas_map
+
+
+def save_nuevas_solicitudes(nuevas_map):
+    """Persiste las solicitudes agregadas por el usuario para que sobrevivan a la restauracion."""
+    clean_map = {k: normalize_item(v) for k, v in nuevas_map.items() if k}
+    audit_table.put_item(Item={
+        "id_evento": NUEVAS_CONFIG_ID,
+        "timestamp": hora_ecuador(),
+        "registros": clean_map,
+    })
+    if BUCKET_NAME:
+        try:
+            s3.put_object(
+                Bucket=BUCKET_NAME,
+                Key=NUEVAS_KEY,
+                Body=json.dumps(list(clean_map.values()), ensure_ascii=False).encode("utf-8"),
+                ContentType="application/json; charset=utf-8",
+            )
+        except ClientError:
+            pass
+
+
+def build_expected_dataset():
+    """Combina el dataset base de S3 con las solicitudes creadas mediante Nueva Solicitud."""
+    baseline = read_baseline_from_s3()
+    nuevas_map = get_nuevas_solicitudes()
+
+    if not baseline:
+        return [], list(nuevas_map.values()), MASTER_HASH
+
+    expected_map = {b["id_solicitud"]: b for b in baseline}
+    for req_id, item in nuevas_map.items():
+        if req_id not in expected_map:
+            expected_map[req_id] = item
+
+    expected_items = list(expected_map.values())
+    if not nuevas_map:
+        expected_hash = MASTER_HASH
+    else:
+        expected_hash, _ = compute_sha256(expected_items)
+
+    return baseline, expected_items, expected_hash
+
+
 def handle_get_registros():
     raw_items = scan_all(table)
     current_hash, ordered_items = compute_sha256(raw_items)
-    integridad_ok = current_hash == MASTER_HASH
+    _, expected_items, expected_hash = build_expected_dataset()
+
+    integridad_ok = current_hash == expected_hash
 
     modificados = []
     eliminados = []
 
-    if not integridad_ok and BUCKET_NAME:
-        baseline = read_baseline_from_s3()
-        baseline_map = {b["id_solicitud"]: b for b in baseline}
+    if not integridad_ok and expected_items:
+        expected_map = {b["id_solicitud"]: b for b in expected_items}
         current_map = {c["id_solicitud"]: c for c in ordered_items}
 
-        for req_id, orig in baseline_map.items():
+        for req_id, orig in expected_map.items():
             if req_id not in current_map:
                 eliminados.append(orig)
             elif current_map[req_id] != orig:
@@ -127,20 +205,24 @@ def handle_get_registros():
     escudo_activo = False
     audit_clean = []
     for item in raw_audit:
-        if item.get("id_evento") == "CONFIG_ESCUDO":
+        ev_id = str(item.get("id_evento", ""))
+        if ev_id == "CONFIG_ESCUDO":
             escudo_activo = bool(item.get("activo", False))
+        elif ev_id.startswith("CONFIG_"):
+            continue
         else:
             audit_clean.append(item)
 
     audit_sorted = sorted(audit_clean, key=lambda x: str(x.get("timestamp", "")), reverse=True)[:25]
+    total_esperado = len(expected_items) if expected_items else 1000
 
     return response(200, {
         "integridad_ok": integridad_ok,
         "escudo_activo": escudo_activo,
         "hash_actual": current_hash,
-        "hash_maestro": MASTER_HASH,
+        "hash_maestro": expected_hash,
         "total_actual": len(ordered_items),
-        "total_esperado": 1000,
+        "total_esperado": total_esperado,
         "modificados_count": len(modificados),
         "eliminados_count": len(eliminados),
         "modificados": modificados,
@@ -152,21 +234,50 @@ def handle_get_registros():
 
 
 def handle_upsert(body):
+    es_nueva = bool(body.get("es_nueva", False))
     item = normalize_item(body)
     if not item["id_solicitud"]:
         return response(400, {"error": "Falta id_solicitud"})
+    if not item["nombre"] or not item["apellido"] or not item["regalo"]:
+        return response(400, {"error": "Nombre, apellido y regalo son obligatorios"})
+
     table.put_item(Item=item)
+
+    nuevas_map = get_nuevas_solicitudes()
+    baseline = read_baseline_from_s3()
+    baseline_ids = {b["id_solicitud"] for b in baseline}
+
+    if es_nueva or item["id_solicitud"] not in baseline_ids or item["id_solicitud"] in nuevas_map:
+        nuevas_map[item["id_solicitud"]] = item
+        save_nuevas_solicitudes(nuevas_map)
+
     return response(200, {"mensaje": f"Registro {item['id_solicitud']} guardado", "registro": item})
 
 
+def handle_delete(id_solicitud):
+    req_id = str(id_solicitud or "").strip()
+    if not req_id:
+        return response(400, {"error": "Falta id_solicitud para eliminar"})
+
+    table.delete_item(Key={"id_solicitud": req_id})
+
+    nuevas_map = get_nuevas_solicitudes()
+    if req_id in nuevas_map:
+        del nuevas_map[req_id]
+        save_nuevas_solicitudes(nuevas_map)
+
+    return response(200, {"mensaje": f"Registro {req_id} eliminado de la tabla", "id_solicitud": req_id})
+
+
 def handle_simular_grinch():
-    """Ejecuta un ataque aleatorio la primera vez; bloquea reincidencias si el Escudo está activo."""
+    """Ejecuta un ataque aleatorio la primera vez; bloquea reincidencias si el Escudo esta activo."""
     alias_grinch = random.choice(["Grinch-Shadow", "Grinch-ZeroDay", "Grinch-Botnet", "Grinch-Cipher"])
     escudo = audit_table.get_item(Key={"id_evento": "CONFIG_ESCUDO"}).get("Item", {})
+    items = scan_all(table)
 
     if escudo.get("activo"):
         ts = hora_ecuador()
-        detalle = f" BLOQUEO ACTIVO: Ataque de '{alias_grinch}' repelido automáticamente (0 registros afectados)."
+        detalle = f"BLOQUEO ACTIVO: Ataque de '{alias_grinch}' repelido automaticamente (0 registros afectados)."
         audit_table.put_item(Item={
             "id_evento": str(uuid.uuid4()),
             "timestamp": ts,
@@ -178,10 +289,9 @@ def handle_simular_grinch():
             "bloqueado": True,
             "escudo_activo": True,
             "atacante": alias_grinch,
-            "mensaje": f" ¡ATAQUE BLOQUEADO! El Escudo Preventivo detuvo a {alias_grinch}. Tus 1,000 registros siguen intactos.",
+            "mensaje": f"ATAQUE BLOQUEADO: El Escudo Preventivo detuvo a {alias_grinch}. Tus {len(items):,} registros siguen intactos.",
         })
 
-    items = scan_all(table)
     ids = [i["id_solicitud"] for i in items if i.get("id_solicitud")]
     cant_mod = min(random.randint(10, 20), len(ids))
     cant_del = min(random.randint(5, 12), max(0, len(ids) - cant_mod))
@@ -203,25 +313,25 @@ def handle_simular_grinch():
     return response(200, {
         "bloqueado": False,
         "atacante": alias_grinch,
-        "mensaje": f" {alias_grinch} atacó al azar: {cant_mod} regalos cambiados a Carbón y {cant_del} eliminados.",
+        "mensaje": f"{alias_grinch} ataco al azar: {cant_mod} regalos cambiados a Carbon y {cant_del} eliminados.",
         "modificados": mod_ids,
         "eliminados": del_ids,
     })
 
 
 def handle_recuperar():
-    """Restaura los 1,000 registros originales desde S3 Versionado y verifica el SHA-256."""
+    """Restaura los registros base desde S3 Versionado conservando los agregados por Nueva Solicitud."""
     t0 = time.time()
-    baseline = read_baseline_from_s3()
-    baseline_ids = {b["id_solicitud"] for b in baseline}
+    _, expected_items, expected_hash = build_expected_dataset()
+    expected_ids = {item["id_solicitud"] for item in expected_items}
 
     current_items = scan_all(table)
-    extra_ids = [i["id_solicitud"] for i in current_items if i["id_solicitud"] not in baseline_ids]
+    extra_ids = [i["id_solicitud"] for i in current_items if i["id_solicitud"] not in expected_ids]
 
     with table.batch_writer(overwrite_by_pkeys=["id_solicitud"]) as batch:
         for extra_id in extra_ids:
             batch.delete_item(Key={"id_solicitud": extra_id})
-        for orig in baseline:
+        for orig in expected_items:
             batch.put_item(Item=orig)
 
     restored_items = scan_all(table)
@@ -229,16 +339,16 @@ def handle_recuperar():
     elapsed_ms = round((time.time() - t0) * 1000, 1)
 
     return response(200, {
-        "mensaje": "Operación navideña restaurada automáticamente desde bóveda S3 versionada.",
+        "mensaje": "Operacion navidena restaurada desde S3 conservando las nuevas solicitudes.",
         "registros_restaurados": len(restored_items),
         "tiempo_ms": elapsed_ms,
-        "integridad_ok": new_hash == MASTER_HASH,
+        "integridad_ok": new_hash == expected_hash,
         "hash_verificado": new_hash,
     })
 
 
 def handle_reset_demo():
-    """Restaura los 1,000 registros, limpia la bitácora AuditoriaGrinch y desarma el Escudo para iniciar la demo en cero."""
+    """Restaura los 1,000 registros originales, limpia la bitacora y desarma el Escudo para iniciar la demo en cero."""
     t0 = time.time()
     baseline = read_baseline_from_s3()
     baseline_ids = {b["id_solicitud"] for b in baseline}
@@ -259,12 +369,18 @@ def handle_reset_demo():
         for it in audit_items:
             batch.delete_item(Key={"id_evento": it["id_evento"]})
 
+    if BUCKET_NAME:
+        try:
+            s3.delete_object(Bucket=BUCKET_NAME, Key=NUEVAS_KEY)
+        except ClientError:
+            pass
+
     restored_items = scan_all(table)
     new_hash, _ = compute_sha256(restored_items)
     elapsed_ms = round((time.time() - t0) * 1000, 1)
 
     return response(200, {
-        "mensaje": f"🧹 Escenario reiniciado: 1,000 registros íntegros, bitácora limpia y escudo desarmado ({elapsed_ms} ms).",
+        "mensaje": f"Escenario reiniciado: 1,000 registros integros, bitacora limpia y escudo desarmado ({elapsed_ms} ms).",
         "registros_restaurados": len(restored_items),
         "integridad_ok": new_hash == MASTER_HASH,
     })
@@ -280,7 +396,10 @@ def lambda_handler(event, context):
     try:
         body = {}
         if event.get("body"):
-            body = json.loads(event["body"])
+            raw_body = event["body"]
+            if event.get("isBase64Encoded"):
+                raw_body = base64.b64decode(raw_body).decode("utf-8")
+            body = json.loads(raw_body)
 
         if path.endswith("/simular-grinch") and method == "POST":
             return handle_simular_grinch()
@@ -288,6 +407,10 @@ def lambda_handler(event, context):
             return handle_recuperar()
         if path.endswith("/reset-demo") and method == "POST":
             return handle_reset_demo()
+        if method == "DELETE":
+            qs = event.get("queryStringParameters") or {}
+            req_id = body.get("id_solicitud") or qs.get("id_solicitud", "")
+            return handle_delete(req_id)
         if method in ("POST", "PUT"):
             return handle_upsert(body)
         return handle_get_registros()

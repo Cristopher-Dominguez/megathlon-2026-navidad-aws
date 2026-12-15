@@ -251,12 +251,14 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.btn-grinch {
+.btn-grinch,
+.btn-danger {
   background: var(--xmas-red);
   color: white;
   box-shadow: 0 4px 14px rgba(214, 40, 40, 0.4);
 }
-.btn-grinch:hover:not(:disabled) {
+.btn-grinch:hover:not(:disabled),
+.btn-danger:hover:not(:disabled) {
   background: var(--xmas-red-dark);
 }
 .btn-restore {
@@ -488,7 +490,14 @@ tr.row-sabotaged td {
 }
 .modal-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
+}
+.modal-actions-right {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
 }
