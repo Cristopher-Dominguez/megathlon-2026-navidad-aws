@@ -1,14 +1,14 @@
-# 🎄 Operación Navidad en la Nube — MEGATHLON 2026 (UCSG)
+# Operación Navidad en la Nube — MEGATHLON 2026 (UCSG)
 
 Solución cloud _serverless_ en **AWS** para gestionar las 1,000 solicitudes navideñas del Taller del Polo Norte, detectar sabotajes en tiempo real, bloquear ataques reincidentes y restablecer la integridad de los datos sin reconstrucción manual.
 
-## 🌐 Aplicación Desplegada
+## Aplicación Desplegada
 
 - **URL Pública (Amazon S3 Static Website):** `http://web-navidad-ucsg-2026.s3-website-us-east-1.amazonaws.com/`
 
 ---
 
-## 🏗️ Arquitectura Cloud en AWS
+## Arquitectura Cloud en AWS
 
 ```text
 [Frontend Web (S3 Static Hosting)]
@@ -33,7 +33,7 @@ Solución cloud _serverless_ en **AWS** para gestionar las 1,000 solicitudes nav
 
 ---
 
-## 📁 Estructura del Repositorio
+## Estructura del Repositorio
 
 ```text
 megathlon-2026-navidad-aws/
@@ -52,16 +52,16 @@ megathlon-2026-navidad-aws/
 
 ---
 
-## 🛡️ Flujo de Defensa Autónoma y Demostración
+## Flujo de Defensa Autónoma y Demostración
 
 1. **Verificación Continua:** Cada consulta ordena los registros por `id_solicitud`, recalcula el hash **SHA-256** y lo valida contra la firma maestra en S3 (`INTEGRIDAD VERIFICADA 100%`).
-2. **Primer Ataque (`😈 Simular Ataque del Grinch`):** Un perfil aleatorio del Grinch altera entre 10 y 20 regalos a `"Carbón"` y elimina entre 5 y 12 registros al azar. `GuardianGrinch` registra la evidencia, envía la alerta por **SNS** y **arma automáticamente el Escudo Preventivo**.
-3. **Recuperación Automatizada (`✨ Restaurar Operación Navideña`):** Lee la versión íntegra en S3 Versionado, depura registros apócrifos y restablece en lote los 1,000 registros originales verificando el SHA-256 al 100 %, manteniendo el escudo activo.
-4. **Bloqueo ante Reincidencia:** Si el Grinch intenta atacar nuevamente, `ApiOperacionesNavidad` repele la petición (`HTTP 403`), registra el bloqueo en la bitácora y protege los 1,000 registros intactos (incluye botón `🧹 Reiniciar Escenario` para demostraciones).
+2. **Primer Ataque (`Simular Ataque del Grinch`):** Un perfil aleatorio del Grinch altera entre 10 y 20 regalos a `"Carbón"` y elimina entre 5 y 12 registros al azar. `GuardianGrinch` registra la evidencia, envía la alerta por **SNS** y **arma automáticamente el Escudo Preventivo**.
+3. **Recuperación Automatizada (`Restaurar Operación Navideña`):** Lee la versión íntegra en S3 Versionado, depura registros apócrifos y restablece en lote los 1,000 registros originales verificando el SHA-256 al 100 %, manteniendo el escudo activo.
+4. **Bloqueo ante Reincidencia:** Si el Grinch intenta atacar nuevamente, `ApiOperacionesNavidad` repele la petición (`HTTP 403`), registra el bloqueo en la bitácora y protege los 1,000 registros intactos (incluye botón `Reiniciar Escenario` para demostraciones).
 
 ---
 
-## 👥 Integrantes del Equipo Verde - IA Lovers
+## Integrantes del Equipo Verde - IA Lovers
 
 - Cristopher Domínguez
 - Pedro Bravo
